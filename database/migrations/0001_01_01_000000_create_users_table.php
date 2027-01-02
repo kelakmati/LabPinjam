@@ -4,23 +4,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/*
-|--------------------------------------------------------------------------
-| TODO [ANGGOTA 3] — Migration Database MySQL
-|--------------------------------------------------------------------------
-| 1. Sesuaikan tabel `users` di file ini dengan menambah kolom:
-|    - `nim_nip` (string 30, nullable, unique)
-|    - `phone`   (string 20, nullable)
-|    - `role`    (enum: 'admin', 'mahasiswa', default 'mahasiswa')
-| 2. Upload file migration lainnya di folder `database/migrations/`:
-|    - create_categories_table.php
-|    - create_laboratories_table.php
-|    - create_items_table.php
-|    - create_loans_table.php
-|    - create_loan_items_table.php
-|    - create_personal_access_tokens_table.php (via `php artisan install:api` / publish Sanctum)
-*/
-
 return new class extends Migration
 {
     public function up(): void
@@ -31,6 +14,9 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            $table->string('nim_nip', 30)->nullable()->unique();
+            $table->string('phone', 20)->nullable();
+            $table->enum('role', ['admin', 'mahasiswa'])->default('mahasiswa');
             $table->rememberToken();
             $table->timestamps();
         });

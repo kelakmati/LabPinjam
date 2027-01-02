@@ -1,8 +1,13 @@
 <?php
 
+use App\Http\Middleware\EnsureUserRole;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,26 +17,39 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        /*
-        |----------------------------------------------------------------------
-        | TODO [ANGGOTA 3] — Daftarkan Middleware Otorisasi Peran
-        |----------------------------------------------------------------------
-        | Setelah mengupload app/Http/Middleware/EnsureUserRole.php, daftarkan
-        | alias middleware di sini:
-        |
-        |   $middleware->alias([
-        |       'role' => \App\Http\Middleware\EnsureUserRole::class,
-        |   ]);
-        */
+        $middleware->alias(['role' => EnsureUserRole::class]);
+        // API memakai Bearer Token, jadi tidak ada redirect ke halaman login.
+        $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        /*
-        |----------------------------------------------------------------------
-        | TODO [ANGGOTA 3 / ANGGOTA 4] — Handler Exception JSON untuk API
-        |----------------------------------------------------------------------
-        | Tambahkan custom render untuk request `api/*` agar AuthenticationException
-        | (401), ValidationException (422), dan NotFoundHttpException (404)
-        | mengembalikan format JSON konsisten:
-        |   { "success": false, "message": "...", "errors": {...} }
-        */
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*'));
+
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            [$status, $message, $errors, $headers] = match (true) {
+                $e instanceof ValidationException => [422, 'Validasi gagal.', $e->errors(), []],
+                $e instanceof AuthenticationException => [401, 'Anda belum terautentikasi.', [], []],
+                $e instanceof HttpExceptionInterface => [
+                    $e->getStatusCode(),
+                    match ($e->getStatusCode()) {
+                        404 => 'Data tidak ditemukan.',
+                        405 => 'Metode tidak diizinkan.',
+                        429 => 'Terlalu banyak percobaan. Coba lagi sebentar.',
+                        default => $e->getMessage(),
+                    },
+                    [],
+                    $e->getHeaders(),
+                ],
+                default => [500, 'Terjadi kesalahan pada server.', [], []],
+            };
+
+            return response()->json(
+                ['success' => false, 'message' => $message, 'errors' => (object) $errors],
+                $status,
+                $headers,
+            );
+        });
     })->create();
